@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no" />
+    <meta name="theme-color" content="#172a22" />
+    <meta name="description" content="BLOCKBOUND — 在浏览器里探索、采集和建造的体素沙盒。" />
+    <title>BLOCKBOUND · 方块世界</title>
+  </head>
+  <body>
+    <main id="app">
+      <canvas id="game-canvas" aria-label="BLOCKBOUND 三维游戏画面"></canvas>
+
+      <div id="vignette" aria-hidden="true"></div>
+      <div id="damage-flash" aria-hidden="true"></div>
+
+      <section id="title-screen" class="screen is-visible" aria-labelledby="game-title">
+        <div class="title-grid" aria-hidden="true"></div>
+        <header class="brand-lockup">
+          <span class="brand-kicker">A TINY WORLD / 体素生存实验</span>
+          <h1 id="game-title" data-shadow="BLOCKBOUND">BLOCKBOUND</h1>
+          <p class="brand-cn">方 块 边 境</p>
+        </header>
+
+        <div class="start-panel panel-cut">
+          <p class="panel-label">创建世界</p>
+
+          <div class="mode-switch" role="group" aria-label="游戏模式">
+            <button class="mode-option is-active" data-mode="survival" type="button">
+              <span>生存</span>
+              <small>采集 · 饥饿 · 夜间生物</small>
+            </button>
+            <button class="mode-option" data-mode="creative" type="button">
+              <span>创造</span>
+              <small>无限方块 · 飞行</small>
+            </button>
+          </div>
+
+          <label class="seed-field">
+            <span>世界种子</span>
+            <span class="seed-input-wrap">
+              <input id="seed-input" type="text" maxlength="24" spellcheck="false" autocomplete="off" />
+              <button id="random-seed" type="button" aria-label="随机世界种子" title="换一个种子">↻</button>
+            </span>
+          </label>
+
+          <button id="new-game" class="primary-button" type="button">
+            <span>生成新世界</span>
+            <kbd>Enter</kbd>
+          </button>
+          <button id="continue-game" class="secondary-button" type="button" hidden>
+            <span>继续上次世界</span>
+            <small id="save-summary">已有存档</small>
+          </button>
+        </div>
+
+        <aside class="title-note">
+          <span class="note-index">操作</span>
+          <p><b>方向键</b> 移动，<b>A</b> 破坏，<b>B</b> 轮换选中，<b>C</b> 放置。移动时按住 <b>\</b> 疾跑。</p>
+        </aside>
+
+        <footer class="title-footer">
+          <span>WORLD SIZE 56 × 34 × 56</span>
+          <span>LOCAL SAVE ENABLED</span>
+          <span>BUILD 01.00</span>
+        </footer>
+      </section>
+
+      <section id="loading-screen" class="screen" aria-live="polite" aria-label="正在生成世界">
+        <div class="loading-core">
+          <div class="loading-cube" aria-hidden="true"><i></i><i></i><i></i></div>
+          <p class="panel-label">正在塑造地形</p>
+          <h2 id="loading-message">铺开草地与河床…</h2>
+          <div class="loading-track"><span id="loading-bar"></span></div>
+          <small id="loading-percent">0%</small>
+        </div>
+      </section>
+
+      <section id="hud" aria-label="游戏状态">
+        <div id="crosshair" aria-hidden="true"><i></i><i></i></div>
+        <div id="target-card" class="hud-chip" hidden>
+          <span id="target-name">草方块</span>
+          <small id="target-action">按住左键挖掘</small>
+        </div>
+        <div id="mine-meter" aria-hidden="true"><span></span></div>
+
+        <div class="status-dock">
+          <div class="status-row">
+            <span class="status-label">生命</span>
+            <div id="health-pips" class="pips health-pips" aria-label="生命值"></div>
+          </div>
+          <div class="status-row survival-only">
+            <span class="status-label">饱食</span>
+            <div id="hunger-pips" class="pips hunger-pips" aria-label="饱食度"></div>
+          </div>
+        </div>
+
+        <div id="hotbar" role="toolbar" aria-label="快捷栏"></div>
+        <div id="held-item" aria-hidden="true"><span></span></div>
+
+        <aside class="world-readout hud-chip">
+          <div>
+            <span id="day-label">第 1 天</span>
+            <b id="time-label">07:12</b>
+          </div>
+          <i id="day-orbit" aria-hidden="true"><span></span></i>
+          <small id="coords-label">X 00 · Y 00 · Z 00</small>
+        </aside>
+
+        <div id="mode-badge" class="hud-chip">生存模式</div>
+        <div id="interaction-hint" class="hud-chip">点击画面继续控制</div>
+        <div id="toast-stack" aria-live="polite"></div>
+        <pre id="debug-panel" hidden></pre>
+      </section>
+
+      <section id="pause-screen" class="modal-screen" aria-labelledby="pause-title">
+        <div class="modal panel-cut">
+          <p class="panel-label">世界已暂停</p>
+          <h2 id="pause-title">先喘口气。</h2>
+          <p class="modal-copy">世界会留在这里。返回后点击画面即可继续。</p>
+          <button id="resume-game" class="primary-button" type="button">返回世界</button>
+          <button id="open-help" class="secondary-button" type="button">查看操作</button>
+          <button id="save-quit" class="text-button" type="button">保存并回到标题</button>
+        </div>
+      </section>
+
+      <section id="inventory-screen" class="modal-screen" aria-labelledby="inventory-title">
+        <div class="inventory-panel panel-cut">
+          <header>
+            <div>
+              <p class="panel-label">随身物品</p>
+              <h2 id="inventory-title">背包</h2>
+            </div>
+            <button id="close-inventory" class="icon-button" type="button" aria-label="关闭背包">×</button>
+          </header>
+          <div id="inventory-grid" class="inventory-grid"></div>
+          <div class="inventory-foot">
+            <p><span>提示</span> 点击物品可把它拿到手上；采下来的方块会自动收进背包。</p>
+            <div id="inventory-stats"></div>
+          </div>
+        </div>
+      </section>
+
+      <section id="help-screen" class="modal-screen" aria-labelledby="help-title">
+        <div class="help-panel panel-cut">
+          <header>
+            <div>
+              <p class="panel-label">生存手册</p>
+              <h2 id="help-title">怎么在这里活下去</h2>
+            </div>
+            <button id="close-help" class="icon-button" type="button" aria-label="关闭操作说明">×</button>
+          </header>
+          <div class="help-grid">
+            <article><kbd>方向键</kbd><h3>行走</h3><p>方向键控制前后左右；移动时按住 \ 疾跑，空格跳跃。</p></article>
+            <article><kbd>A / C</kbd><h3>采集与建造</h3><p>按住 A 挖方块；按 C 把当前方块放在准星处。鼠标同样可用。</p></article>
+            <article><kbd>B / 1 — 9</kbd><h3>快捷栏</h3><p>按 B 轮换选中，数字键或滚轮也能直选。E 打开背包。</p></article>
+            <article><kbd>F</kbd><h3>创造飞行</h3><p>仅创造模式可用。飞行时空格上升、Shift 下降。</p></article>
+            <article><kbd>Esc</kbd><h3>暂停</h3><p>暂停时会自动保存。F3 可显示世界调试信息。</p></article>
+            <article><kbd>剑</kbd><h3>保护自己</h3><p>入夜后史莱姆会靠近。换到铁剑，在它接近时点击攻击。</p></article>
+          </div>
+          <button id="help-back" class="primary-button" type="button">知道了</button>
+        </div>
+      </section>
+
+      <section id="death-screen" class="modal-screen death-screen" aria-labelledby="death-title">
+        <div class="death-copy">
+          <p class="panel-label">这次探险到此为止</p>
+          <h2 id="death-title">你倒下了</h2>
+          <p id="death-reason">别担心，世界还在。</p>
+          <button id="respawn-button" class="primary-button" type="button">回到出生点</button>
+        </div>
+      </section>
+
+      <div id="mobile-controls" aria-label="触屏操作">
+        <div id="move-zone"><div id="move-stick"></div></div>
+        <div id="look-zone"></div>
+        <button id="mobile-jump" type="button" aria-label="跳跃">↑</button>
+        <button id="mobile-break" type="button" aria-label="挖掘">A</button>
+        <button id="mobile-select" type="button" aria-label="轮换选中">B</button>
+        <button id="mobile-place" type="button" aria-label="放置">C</button>
+      </div>
+    </main>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

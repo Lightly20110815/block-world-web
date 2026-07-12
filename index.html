@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>方块世界 — 网页版 Minecraft</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    html, body { width: 100%; height: 100%; overflow: hidden; background: #000; }
+    body { font-family: "PingFang SC", "Microsoft YaHei", system-ui, sans-serif; user-select: none; }
+    #app canvas { display: block; }
+
+    /* 准星 */
+    #crosshair {
+      position: fixed; left: 50%; top: 50%; width: 20px; height: 20px;
+      transform: translate(-50%, -50%); pointer-events: none; z-index: 5;
+      display: none;
+    }
+    #crosshair::before, #crosshair::after {
+      content: ""; position: absolute; background: rgba(255,255,255,.85);
+      mix-blend-mode: difference;
+    }
+    #crosshair::before { left: 9px; top: 0; width: 2px; height: 20px; }
+    #crosshair::after { left: 0; top: 9px; width: 20px; height: 2px; }
+
+    /* 物品栏 */
+    #hotbar {
+      position: fixed; left: 50%; bottom: 12px; transform: translateX(-50%);
+      display: none; gap: 4px; z-index: 5; padding: 4px;
+      background: rgba(0,0,0,.45); border: 2px solid rgba(255,255,255,.25);
+      border-radius: 6px;
+    }
+    .slot {
+      width: 48px; height: 48px; border: 2px solid rgba(255,255,255,.25);
+      border-radius: 4px; background: rgba(0,0,0,.35); position: relative;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .slot.sel { border-color: #fff; background: rgba(255,255,255,.18); }
+    .slot canvas { width: 36px; height: 36px; image-rendering: pixelated; }
+    .slot .num {
+      position: absolute; left: 3px; top: 1px; font-size: 10px;
+      color: rgba(255,255,255,.7); text-shadow: 1px 1px 0 #000;
+    }
+    #itemname {
+      position: fixed; left: 50%; bottom: 84px; transform: translateX(-50%);
+      color: #fff; text-shadow: 1px 1px 0 #000; font-size: 16px;
+      opacity: 0; transition: opacity .4s; pointer-events: none; z-index: 5;
+    }
+
+    /* 调试信息 */
+    #debug {
+      position: fixed; left: 10px; top: 10px; color: #fff; z-index: 5;
+      font: 12px/1.6 Menlo, monospace; text-shadow: 1px 1px 0 #000;
+      pointer-events: none; white-space: pre; display: none;
+    }
+    #hint {
+      position: fixed; left: 10px; bottom: 10px; color: rgba(255,255,255,.75);
+      font-size: 12px; text-shadow: 1px 1px 0 #000; z-index: 5;
+      pointer-events: none; display: none;
+    }
+
+    /* 菜单遮罩 */
+    #overlay {
+      position: fixed; inset: 0; z-index: 10;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      background: rgba(10, 14, 24, .78); backdrop-filter: blur(3px);
+      color: #fff; text-align: center;
+    }
+    #overlay h1 {
+      font-size: 44px; letter-spacing: 6px; margin-bottom: 8px;
+      text-shadow: 3px 3px 0 #2a5d1f, 5px 5px 0 rgba(0,0,0,.5);
+      color: #9be36f;
+    }
+    #overlay .sub { color: rgba(255,255,255,.6); margin-bottom: 34px; font-size: 14px; letter-spacing: 2px; }
+    #overlay button {
+      display: block; width: 260px; margin: 7px auto; padding: 12px 0;
+      font-size: 16px; letter-spacing: 3px; color: #fff; cursor: pointer;
+      background: #5a8f3c; border: 2px solid #2f4d21; border-radius: 4px;
+      box-shadow: 0 3px 0 #2f4d21; font-family: inherit;
+    }
+    #overlay button:hover { background: #6ba548; }
+    #overlay button:active { transform: translateY(2px); box-shadow: 0 1px 0 #2f4d21; }
+    #overlay button.gray { background: #666; border-color: #333; box-shadow: 0 3px 0 #333; }
+    #overlay button.gray:hover { background: #777; }
+    #overlay button.red { background: #a33d3d; border-color: #5c1f1f; box-shadow: 0 3px 0 #5c1f1f; }
+    #overlay button.red:hover { background: #b84a4a; }
+    #help {
+      display: none; margin-top: 22px; font-size: 14px; line-height: 2;
+      color: rgba(255,255,255,.85); background: rgba(0,0,0,.35);
+      padding: 14px 28px; border-radius: 8px; text-align: left;
+    }
+    #help b { color: #9be36f; display: inline-block; min-width: 130px; }
+    #loading { margin-top: 20px; color: #9be36f; font-size: 14px; display: none; letter-spacing: 2px; }
+  </style>
+</head>
+<body>
+  <div id="app"></div>
+
+  <div id="crosshair"></div>
+  <div id="hotbar"></div>
+  <div id="itemname"></div>
+  <div id="debug"></div>
+  <div id="hint">方向键 移动 · A 挖掘 · C 放置 · B 选方块 · \ 疾跑 · F 飞行 · F3 调试 · Esc 菜单</div>
+
+  <div id="overlay">
+    <h1>方 块 世 界</h1>
+    <div class="sub">MINECRAFT · 网页版</div>
+    <button id="btnPlay">开 始 游 戏</button>
+    <button id="btnHelp" class="gray">操 作 说 明</button>
+    <button id="btnReset" class="red">重 置 世 界</button>
+    <div id="help">
+      <b>↑ ↓ ← →</b> 前后左右移动<br>
+      <b>A / 鼠标左键</b> 破坏方块<br>
+      <b>B / 滚轮 / 数字键</b> 选中方块<br>
+      <b>C / 鼠标右键</b> 放置方块<br>
+      <b>\(按住)+ 移动键</b> 疾跑<br>
+      <b>空格</b> 跳跃(飞行时上升)<br>
+      <b>F</b> 切换飞行 &nbsp; <b>Shift</b> 飞行时下降<br>
+      <b>F3</b> 显示调试信息 &nbsp; <b>Esc</b> 暂停菜单<br>
+      <span style="color:rgba(255,255,255,.5)">世界会自动保存在浏览器本地。</span>
+    </div>
+    <div id="loading">正在生成世界…</div>
+  </div>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
